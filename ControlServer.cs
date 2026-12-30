@@ -110,7 +110,22 @@ namespace SteamOskKorean
                         return;
                     }
 
-                    WriteJson(stream, Dispatch(route, path));
+                    if (route == "/key")
+                    {
+                        // Vanilla input mode only. In SIX/Off mode answer an
+                        // error so the page hook falls back to Steam's path.
+                        char letter = GetQueryChar(path, "c");
+                        if (letter == '\0' || !_engine.SendLetter(letter))
+                        {
+                            WriteStatus(stream, "409 Conflict");
+                            return;
+                        }
+
+                        WriteJson(stream, _engine.IsKorean);
+                        return;
+                    }
+
+                    WriteJson(stream, Dispatch(route));
                 }
             }
             catch (Exception exception)
@@ -134,20 +149,8 @@ namespace SteamOskKorean
                 || route == "/flip";
         }
 
-        private bool Dispatch(string route, string path)
+        private bool Dispatch(string route)
         {
-            if (route == "/key")
-            {
-                // Vanilla input mode only: Engine ignores letters in SIX mode.
-                char letter = GetQueryChar(path, "c");
-                if (letter != '\0')
-                {
-                    _engine.SendLetter(letter);
-                }
-
-                return _engine.IsKorean;
-            }
-
             if (route == "/hangul")
             {
                 return _engine.Toggle(true);

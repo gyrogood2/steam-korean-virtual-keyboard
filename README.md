@@ -32,7 +32,7 @@ SIX 파일은 있는데 API에 일시적으로 응답이 없으면 순정으로 
 
 ## 설치
 
-1. `SteamKoreanKeyboard-2.1.0.zip`을 풀고 `install.cmd` 실행 (필요할 때만 관리자 권한 1회)
+1. `SteamKoreanKeyboard-2.1.1.zip`을 풀고 `install.cmd` 실행 (필요할 때만 관리자 권한 1회)
 2. Steam이 켜져 있었다면 완전히 종료 후 바탕화면의 **`Steam (Korean)`** 실행
 3. 설치 위치: `<Steam 폴더>\steam-osk-korean`
 

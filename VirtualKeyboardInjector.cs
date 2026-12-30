@@ -37,6 +37,7 @@ namespace SteamOskKorean
         private readonly string _installedCheck;
         private readonly string _keyHookExpression;
         private readonly Dictionary<string, OskState> _states = new Dictionary<string, OskState>();
+        private readonly object _sync = new object();
         private long _lastUnavailableLogMs;
         private long _nextKeyHookAttemptMs;
         private long _lastKeyHookErrorLogMs;
@@ -68,6 +69,14 @@ namespace SteamOskKorean
         /// ASCII-letter hook in SharedJSContext; when false any hook is removed.
         /// </summary>
         public void InjectAll(bool vanillaLetters)
+        {
+            lock (_sync)
+            {
+                InjectAllLocked(vanillaLetters);
+            }
+        }
+
+        private void InjectAllLocked(bool vanillaLetters)
         {
             IList<CdpTarget> targets;
             try
@@ -206,6 +215,14 @@ namespace SteamOskKorean
 
         /// <summary>Removes the injected labels and the letter hook.</summary>
         public void RestoreAll()
+        {
+            lock (_sync)
+            {
+                RestoreAllLocked();
+            }
+        }
+
+        private void RestoreAllLocked()
         {
             _states.Clear();
             _lastUnavailableLogMs = 0;

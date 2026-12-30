@@ -20,6 +20,9 @@
   return 'installed';
 
   function install() {
+    // Clean up labels injected by the old 1.x payload if this page never reloaded.
+    try { if (window.__sixUiCleanup) window.__sixUiCleanup(); } catch (e) {}
+
     var LATIN = {
       q: 'ㅂ', w: 'ㅈ', e: 'ㄷ', r: 'ㄱ', t: 'ㅅ', y: 'ㅛ', u: 'ㅕ', i: 'ㅑ', o: 'ㅐ', p: 'ㅔ',
       a: 'ㅁ', s: 'ㄴ', d: 'ㅇ', f: 'ㄹ', g: 'ㅎ', h: 'ㅗ', j: 'ㅓ', k: 'ㅏ', l: 'ㅣ',

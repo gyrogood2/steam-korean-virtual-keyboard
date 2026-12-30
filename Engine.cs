@@ -107,6 +107,15 @@ namespace SteamOskKorean
             _running = false;
             _input.StopTracking();
 
+            // Let an in-flight CDP round finish so the old loop cannot race
+            // with RestoreAll or with a quick Off -> On toggle.
+            Thread thread = _injectThread;
+            _injectThread = null;
+            if (thread != null && thread != Thread.CurrentThread)
+            {
+                thread.Join(2500);
+            }
+
             // Restoring needs a live Steam page. When Steam is gone there is
             // nothing to undo, and probing would only delay the exit.
             if (Diagnostics.IsSteamRunning())
@@ -171,13 +180,19 @@ namespace SteamOskKorean
             return korean;
         }
 
-        /// <summary>Vanilla input mode only: forwards one ASCII letter from the OSK.</summary>
-        public void SendLetter(char letter)
+        /// <summary>
+        /// Vanilla input mode only: forwards one ASCII letter from the OSK.
+        /// Returns false in SIX/Off mode so the page hook falls back to Steam.
+        /// </summary>
+        public bool SendLetter(char letter)
         {
             if (Mode != AppMode.Off && EffectiveInput == InputMode.Vanilla)
             {
                 _input.SendLetter(letter);
+                return true;
             }
+
+            return false;
         }
 
         private void InjectLoop()
@@ -186,7 +201,12 @@ namespace SteamOskKorean
             {
                 try
                 {
-                    InputMode desired = ResolveInputMode(false);
+                    if (!_running)
+                    {
+                        break;
+                    }
+
+                    InputMode desired = ResolveInputMode();
 
                     lock (_sync)
                     {
@@ -210,7 +230,7 @@ namespace SteamOskKorean
             }
         }
 
-        private InputMode ResolveInputMode(bool force)
+        private InputMode ResolveInputMode()
         {
             InputMode setting;
             lock (_sync)
@@ -232,7 +252,7 @@ namespace SteamOskKorean
             long now = DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond;
             lock (_sync)
             {
-                if (!force && _inputResolved && now - _lastAutoCheckMs < AutoDetectIntervalMs)
+                if (_inputResolved && now - _lastAutoCheckMs < AutoDetectIntervalMs)
                 {
                     return _effectiveInput;
                 }
