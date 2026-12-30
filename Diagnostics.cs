@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
 namespace SteamOskKorean
@@ -16,12 +17,12 @@ namespace SteamOskKorean
         EnabledForDesktop
     }
 
-    /// <summary>Human-readable connection status for the tray menu.</summary>
+    /// <summary>Human-readable connection status for the tray menu and SIX detection.</summary>
     internal static class Diagnostics
     {
         private static readonly JavaScriptSerializer Serializer = new JavaScriptSerializer();
 
-        public static string Describe(AppMode mode)
+        public static string Describe(AppMode mode, InputMode inputMode, InputMode effective)
         {
             bool steamRunning = IsSteamRunning();
             bool marker = DebugSetup.IsReady();
@@ -33,6 +34,7 @@ namespace SteamOskKorean
             text.AppendLine("표시 파일: " + (marker ? "있음" : "없음"));
             text.AppendLine("디버그 포트: " + DescribeEndpoint(reachable));
             text.AppendLine("SIX System Keyboard: " + DescribeSix(six));
+            text.AppendLine("입력 방식: " + InputModeLabel(inputMode) + " → 실제 " + EffectiveLabel(effective));
             text.AppendLine("현재 모드: " + ModeLabel(mode));
             text.AppendLine();
 
@@ -65,13 +67,21 @@ namespace SteamOskKorean
                 text.AppendLine("Steam에서 가상 키보드를 열면 자모 표시가 나타납니다.");
             }
 
-            if (six != SixKeyboardState.EnabledForDesktop)
+            text.AppendLine();
+            if (effective == InputMode.Six)
             {
-                text.AppendLine();
-                text.AppendLine("[주의] SIX System Keyboard(Desktop)가 켜져 있지 않습니다.");
-                text.AppendLine("SIX 설정 → System Keyboard & Mouse →");
-                text.AppendLine("Desktop 조건(keyboard)이 켜져 있어야");
-                text.AppendLine("글자가 실제 키보드 스캔코드로 나가 한글 IME가 조합됩니다.");
+                text.AppendLine("SIX 방식: OSK 글자를 가로채지 않고 Steam 원래 경로로 보냅니다.");
+                if (six != SixKeyboardState.EnabledForDesktop)
+                {
+                    text.AppendLine("[주의] SIX System Keyboard(Desktop)가 켜져 있지 않습니다.");
+                    text.AppendLine("SIX 설정 → System Keyboard & Mouse → Desktop 조건(keyboard)이");
+                    text.AppendLine("켜져 있어야 글자가 실제 키보드 스캔코드로 나가 한글 IME가 조합됩니다.");
+                }
+            }
+            else
+            {
+                text.AppendLine("순정 방식: 영문자만 가로채 실제 키 이벤트로 보냅니다.");
+                text.AppendLine("(SIX 없이 쓰는 일반 Steam 환경)");
             }
 
             return text.ToString();
@@ -94,12 +104,60 @@ namespace SteamOskKorean
             }
         }
 
+        public static bool IsSixInstalled(string steamPath)
+        {
+            try
+            {
+                return !string.IsNullOrEmpty(steamPath)
+                       && File.Exists(Path.Combine(steamPath, "SteamInputExtended.dll"));
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// SIX's local API port: default 5118, overridden by "api_port" in
+        /// SteamInputExtended.toml when the user changed it.
+        /// </summary>
+        public static int ReadSixApiPort(string steamPath)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(steamPath))
+                {
+                    string toml = Path.Combine(steamPath, Config.SixTomlFileName);
+                    if (File.Exists(toml))
+                    {
+                        string text = File.ReadAllText(toml, Encoding.UTF8);
+                        Match match = Regex.Match(text, @"(?m)^\s*api_port\s*=\s*(\d+)");
+                        int port;
+                        if (match.Success
+                            && int.TryParse(match.Groups[1].Value, out port)
+                            && port > 0 && port <= 65535)
+                        {
+                            return port;
+                        }
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+
+            return Config.DefaultSixApiPort;
+        }
+
         public static SixKeyboardState ReadSixKeyboardState()
         {
             try
             {
-                var request = (HttpWebRequest)WebRequest.Create(Config.SixConfigUrl);
-                request.Timeout = 1500;
+                string steamPath = DebugSetup.FindSteamPath(null);
+                int port = ReadSixApiPort(steamPath);
+
+                var request = (HttpWebRequest)WebRequest.Create(Config.SixConfigUrl(port));
+                request.Timeout = 1200;
                 request.Proxy = null;
                 request.Method = "GET";
 
@@ -142,16 +200,10 @@ namespace SteamOskKorean
                                 continue;
                             }
 
-                            string type = GetString(option, "type");
-                            if (!string.Equals(type, "keyboard", StringComparison.OrdinalIgnoreCase))
-                            {
-                                continue;
-                            }
-
-                            string appname = GetString(option, "appname");
-                            string appid = GetString(option, "appid");
-                            if (string.Equals(appname, "Desktop", StringComparison.OrdinalIgnoreCase)
-                                || appid == "413080")
+                            if (IsDesktopKeyboardOption(
+                                    GetString(option, "type"),
+                                    GetString(option, "appname"),
+                                    GetString(option, "appid")))
                             {
                                 return SixKeyboardState.EnabledForDesktop;
                             }
@@ -165,6 +217,32 @@ namespace SteamOskKorean
             {
                 return SixKeyboardState.Unknown;
             }
+        }
+
+        /// <summary>
+        /// Mirrors SIX's systemkeyboardmouse condition matching for the Desktop
+        /// pseudo app (appid 413080, appname "Desktop", or a "*" wildcard).
+        /// </summary>
+        internal static bool IsDesktopKeyboardOption(string type, string appname, string appid)
+        {
+            if (!string.Equals(type, "keyboard", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (string.Equals(appname, "Desktop", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(appname, "*", StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            if (!string.IsNullOrEmpty(appid)
+                && string.Equals(appid.Trim(), Config.DesktopAppId.ToString(), StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            return false;
         }
 
         private static string DescribeSix(SixKeyboardState state)
@@ -219,7 +297,7 @@ namespace SteamOskKorean
         {
             if (mode == AppMode.Full)
             {
-                return "자동";
+                return "자동(창별 한/영 추적)";
             }
 
             if (mode == AppMode.Pure)
@@ -228,6 +306,21 @@ namespace SteamOskKorean
             }
 
             return "Off";
+        }
+
+        private static string InputModeLabel(InputMode mode)
+        {
+            switch (mode)
+            {
+                case InputMode.Six: return "SIX";
+                case InputMode.Vanilla: return "순정";
+                default: return "자동";
+            }
+        }
+
+        private static string EffectiveLabel(InputMode mode)
+        {
+            return mode == InputMode.Six ? "SIX" : "순정";
         }
     }
 }

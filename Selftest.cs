@@ -70,6 +70,19 @@ namespace SteamOskKorean
                 check(payload.IndexOf("/flip?t=", StringComparison.Ordinal) >= 0, "payload uses /flip");
 
                 lines.Add("six=" + Diagnostics.DescribeSixSummary());
+
+                check(Diagnostics.IsDesktopKeyboardOption("keyboard", "Desktop", null), "desktop keyboard option (appname)");
+                check(Diagnostics.IsDesktopKeyboardOption("keyboard", null, "413080"), "desktop keyboard option (appid)");
+                check(Diagnostics.IsDesktopKeyboardOption("keyboard", "*", null), "desktop keyboard option (wildcard)");
+                check(!Diagnostics.IsDesktopKeyboardOption("mouse", "Desktop", "413080"), "mouse option rejected");
+                check(!Diagnostics.IsDesktopKeyboardOption("keyboard", "Some Game", "123"), "other game option rejected");
+
+                InputMode parsedMode;
+                check(Settings.TryParse("auto", out parsedMode) && parsedMode == InputMode.Auto, "settings parse auto");
+                check(Settings.TryParse("six", out parsedMode) && parsedMode == InputMode.Six, "settings parse six");
+                check(Settings.TryParse("vanilla", out parsedMode) && parsedMode == InputMode.Vanilla, "settings parse vanilla");
+                check(Settings.ToText(InputMode.Vanilla) == "vanilla", "settings serialize vanilla");
+                lines.Add("six api port=" + Diagnostics.ReadSixApiPort(steam));
             }
             catch (Exception exception)
             {

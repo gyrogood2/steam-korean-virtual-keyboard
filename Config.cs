@@ -7,7 +7,7 @@ namespace SteamOskKorean
     /// <summary>Central configuration values for the application.</summary>
     internal static class Config
     {
-        public const string Version = "2.0.0";
+        public const string Version = "2.1.0";
 
         public const int ControlPort = 8793;
         public const int CdpPort = 8080;
@@ -32,8 +32,23 @@ namespace SteamOskKorean
         /// <summary>Replaced with a per-run random token before injection.</summary>
         public const string TokenPlaceholder = "__OSK_KO_TOKEN__";
 
-        /// <summary>SIX local API used only for the diagnostic status line.</summary>
-        public const string SixConfigUrl = "http://127.0.0.1:5118/api/v1/config";
+        /// <summary>SIX local API (configurable in SIX; its default port is 5118).</summary>
+        public const int DefaultSixApiPort = 5118;
+        public const string SixTomlFileName = "SteamInputExtended.toml";
+        public const string SettingsFileName = "settings.ini";
+
+        /// <summary>SIX "Desktop" pseudo app id used by Steam Input.</summary>
+        public const int DesktopAppId = 413080;
+
+        public static string SixConfigUrl(int apiPort)
+        {
+            return "http://127.0.0.1:" + apiPort + "/api/v1/config";
+        }
+
+        public static string SettingsPath
+        {
+            get { return Path.Combine(Path.GetDirectoryName(LogPath), SettingsFileName); }
+        }
 
         public static readonly string BaseDirectory = AppDomain.CurrentDomain.BaseDirectory;
 

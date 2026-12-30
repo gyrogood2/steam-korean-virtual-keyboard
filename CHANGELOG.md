@@ -1,5 +1,20 @@
 # 변경 이력
 
+## 2.1.0 — 2026-12-31
+
+**SIX / 순정 입력 방식 자동 선택 + 트레이에서 수동 선택**
+
+### 추가
+- **입력 방식** 메뉴 (트레이): `자동 (권장)` / `SIX` / `순정`, 선택은 `%LOCALAPPDATA%\SteamKoreanKeyboard\settings.ini`에 저장
+  - **SIX**: v2.0 방식 그대로 — 글자 출력을 가로채지 않음
+  - **순정**: OSK의 영문자만 가로채 `/key` → `SendInput(VK+스캔코드)`로 전송 (SIX 없이 쓰는 순정 Steam용).
+    키 훅은 `SharedJSContext` 타깃 **한 곳에만** 설치되며, 숫자·기호·특수키는 Steam 원래 경로를 그대로 씁니다.
+  - **자동**: SIX 로컬 API로 Desktop keyboard 리다이렉트 여부를 판별.
+    API 포트는 `SteamInputExtended.toml`의 `api_port`를 따름(기본 5118).
+    SIX 파일은 있는데 API가 일시적으로 응답하지 않으면 순정으로 잘못 전환하지 않도록 SIX 모드를 유지.
+- 모드 전환/종료/비정상 종료 후 재시작 시에도 남은 키 훅을 자동 복원/정리.
+- 진단 화면에 `입력 방식: 선택 → 실제` 표시. `--selftest`에 SIX 조건 판별·설정 파싱 검사 추가.
+
 ## 2.0.0 — 2026-12-31
 
 **충돌 없는 재작성 — SIX(Steam Input eXtended) System Keyboard 환경용**

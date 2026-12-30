@@ -12,11 +12,13 @@ namespace SteamOskKorean
     }
 
     /// <summary>
-    /// Owns the injection loop, the per-window Korean state, and the public
-    /// operations used by the control server and the UI.
+    /// Owns the injection loop, the per-window Korean state, the input mode
+    /// (SIX / vanilla) and the public operations used by the control server.
     /// </summary>
     internal sealed class Engine
     {
+        private const int AutoDetectIntervalMs = 3000;
+
         private readonly InputService _input;
         private readonly VirtualKeyboardInjector _injector;
         private readonly object _sync = new object();
@@ -25,18 +27,33 @@ namespace SteamOskKorean
         private bool _lastKnown = true;
         private bool _globalKorean = true;
         private AppMode _mode = AppMode.Off;
+        private InputMode _inputSetting = InputMode.Auto;
+        private InputMode _effectiveInput = InputMode.Vanilla;
+        private bool _inputResolved;
+        private long _lastAutoCheckMs;
         private Thread _injectThread;
         private volatile bool _running;
 
-        public Engine(InputService input, VirtualKeyboardInjector injector)
+        public Engine(InputService input, VirtualKeyboardInjector injector, InputMode inputMode)
         {
             _input = input;
             _injector = injector;
+            _inputSetting = inputMode;
         }
 
         public AppMode Mode
         {
             get { lock (_sync) { return _mode; } }
+        }
+
+        public InputMode InputSetting
+        {
+            get { lock (_sync) { return _inputSetting; } }
+        }
+
+        public InputMode EffectiveInput
+        {
+            get { lock (_sync) { return _effectiveInput; } }
         }
 
         /// <summary>Current Korean/English state for the focused window.</summary>
@@ -74,6 +91,7 @@ namespace SteamOskKorean
             _running = true;
             _injectThread = new Thread(InjectLoop);
             _injectThread.IsBackground = true;
+            _injectThread.Name = "osk-injector";
             _injectThread.Start();
 
             if (mode == AppMode.Full)
@@ -99,9 +117,26 @@ namespace SteamOskKorean
             lock (_sync)
             {
                 _mode = AppMode.Off;
+                _inputResolved = false;
             }
 
             Log.Info("engine stop");
+        }
+
+        public void SetInputMode(InputMode mode)
+        {
+            bool changed;
+            lock (_sync)
+            {
+                changed = _inputSetting != mode;
+                _inputSetting = mode;
+                _inputResolved = false;
+            }
+
+            if (changed)
+            {
+                Log.Info("input mode selected: " + InputModeName(mode));
+            }
         }
 
         /// <summary>
@@ -136,13 +171,35 @@ namespace SteamOskKorean
             return korean;
         }
 
+        /// <summary>Vanilla input mode only: forwards one ASCII letter from the OSK.</summary>
+        public void SendLetter(char letter)
+        {
+            if (Mode != AppMode.Off && EffectiveInput == InputMode.Vanilla)
+            {
+                _input.SendLetter(letter);
+            }
+        }
+
         private void InjectLoop()
         {
             while (_running)
             {
                 try
                 {
-                    _injector.InjectAll();
+                    InputMode desired = ResolveInputMode(false);
+
+                    lock (_sync)
+                    {
+                        if (!_inputResolved || desired != _effectiveInput)
+                        {
+                            _effectiveInput = desired;
+                            _inputResolved = true;
+                            Log.Info("input mode: " + InputModeName(_inputSetting)
+                                     + " -> " + (desired == InputMode.Six ? "SIX" : "vanilla"));
+                        }
+                    }
+
+                    _injector.InjectAll(desired == InputMode.Vanilla);
                 }
                 catch (Exception exception)
                 {
@@ -150,6 +207,72 @@ namespace SteamOskKorean
                 }
 
                 Thread.Sleep(Config.InjectIntervalMs);
+            }
+        }
+
+        private InputMode ResolveInputMode(bool force)
+        {
+            InputMode setting;
+            lock (_sync)
+            {
+                setting = _inputSetting;
+            }
+
+            if (setting == InputMode.Six)
+            {
+                return InputMode.Six;
+            }
+
+            if (setting == InputMode.Vanilla)
+            {
+                return InputMode.Vanilla;
+            }
+
+            // Auto: ask SIX at a modest interval so startup and OSK open stay fast.
+            long now = DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond;
+            lock (_sync)
+            {
+                if (!force && _inputResolved && now - _lastAutoCheckMs < AutoDetectIntervalMs)
+                {
+                    return _effectiveInput;
+                }
+
+                _lastAutoCheckMs = now;
+            }
+
+            SixKeyboardState six = Diagnostics.ReadSixKeyboardState();
+            if (six == SixKeyboardState.EnabledForDesktop)
+            {
+                return InputMode.Six;
+            }
+
+            if (six == SixKeyboardState.Disabled || six == SixKeyboardState.EnabledWithoutDesktopKeyboard)
+            {
+                return InputMode.Vanilla;
+            }
+
+            // SIX API unreachable: never install the letter hook when SIX is
+            // present but only temporarily unreachable; without SIX files the
+            // vanilla mode is the right choice.
+            string steam = DebugSetup.FindSteamPath(null);
+            if (!Diagnostics.IsSixInstalled(steam))
+            {
+                return InputMode.Vanilla;
+            }
+
+            lock (_sync)
+            {
+                return _inputResolved ? _effectiveInput : InputMode.Six;
+            }
+        }
+
+        private static string InputModeName(InputMode mode)
+        {
+            switch (mode)
+            {
+                case InputMode.Six: return "six";
+                case InputMode.Vanilla: return "vanilla";
+                default: return "auto";
             }
         }
 

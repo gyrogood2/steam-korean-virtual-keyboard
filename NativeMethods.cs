@@ -62,6 +62,9 @@ namespace SteamOskKorean
         public static extern uint SendInput(uint count, Input[] inputs, int size);
 
         [DllImport("user32.dll")]
+        public static extern uint MapVirtualKey(uint code, uint mapType);
+
+        [DllImport("user32.dll")]
         public static extern IntPtr GetForegroundWindow();
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]

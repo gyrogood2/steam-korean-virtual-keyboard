@@ -13,6 +13,9 @@ namespace SteamOskKorean
         private readonly ToolStripMenuItem _fullItem;
         private readonly ToolStripMenuItem _pureItem;
         private readonly ToolStripMenuItem _offItem;
+        private readonly ToolStripMenuItem _inputAutoItem;
+        private readonly ToolStripMenuItem _inputSixItem;
+        private readonly ToolStripMenuItem _inputVanillaItem;
         private readonly ToolStripMenuItem _startupItem;
         private readonly Timer _startupCheck;
         private readonly SetupResult _setup;
@@ -38,10 +41,30 @@ namespace SteamOskKorean
                 "주입을 해제하고 원래 가상 키보드로 돌아갑니다.",
                 AppMode.Off);
 
+            _inputAutoItem = CreateInputItem(
+                "자동 (권장)",
+                "SIX가 Desktop 키보드를 리다이렉트하면 SIX 방식, 아니면 순정 방식",
+                InputMode.Auto);
+            _inputSixItem = CreateInputItem(
+                "SIX",
+                "글자를 가로채지 않습니다 (SIX System Keyboard 사용 시)",
+                InputMode.Six);
+            _inputVanillaItem = CreateInputItem(
+                "순정",
+                "영문자만 실제 키 이벤트로 보냅니다 (SIX 없이 쓰는 일반 Steam)",
+                InputMode.Vanilla);
+
+            var inputMenu = new ToolStripMenuItem("입력 방식");
+            inputMenu.DropDownItems.Add(_inputAutoItem);
+            inputMenu.DropDownItems.Add(_inputSixItem);
+            inputMenu.DropDownItems.Add(_inputVanillaItem);
+
             var menu = new ContextMenuStrip();
             menu.Items.Add(_fullItem);
             menu.Items.Add(_pureItem);
             menu.Items.Add(_offItem);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(inputMenu);
             menu.Items.Add(new ToolStripSeparator());
 
             _startupItem = new ToolStripMenuItem("Windows 시작 시 실행");
@@ -168,6 +191,29 @@ namespace SteamOskKorean
             return item;
         }
 
+        private ToolStripMenuItem CreateInputItem(string text, string description, InputMode mode)
+        {
+            var item = new ToolStripMenuItem(text);
+            item.ToolTipText = description;
+            item.Click += delegate { ApplyInputMode(mode); };
+            return item;
+        }
+
+        private void ApplyInputMode(InputMode mode)
+        {
+            try
+            {
+                _engine.SetInputMode(mode);
+                Settings.SaveInputMode(mode);
+            }
+            catch (Exception exception)
+            {
+                Log.Error("apply input mode " + mode, exception);
+            }
+
+            RefreshChecks();
+        }
+
         private void ApplyMode(AppMode mode)
         {
             try
@@ -196,6 +242,11 @@ namespace SteamOskKorean
             _fullItem.Checked = mode == AppMode.Full;
             _pureItem.Checked = mode == AppMode.Pure;
             _offItem.Checked = mode == AppMode.Off;
+
+            InputMode input = _engine.InputSetting;
+            _inputAutoItem.Checked = input == InputMode.Auto;
+            _inputSixItem.Checked = input == InputMode.Six;
+            _inputVanillaItem.Checked = input == InputMode.Vanilla;
 
             _icon.Text = "Steam 가상 키보드: " + ModeLabel(mode);
         }
@@ -238,7 +289,7 @@ namespace SteamOskKorean
         private void ShowStatus()
         {
             MessageBox.Show(
-                Diagnostics.Describe(_engine.Mode) + Environment.NewLine +
+                Diagnostics.Describe(_engine.Mode, _engine.InputSetting, _engine.EffectiveInput) + Environment.NewLine +
                 "로그: " + Config.LogPath,
                 "Steam 한글 가상 키보드",
                 MessageBoxButtons.OK,

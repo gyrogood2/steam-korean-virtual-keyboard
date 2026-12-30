@@ -110,7 +110,7 @@ namespace SteamOskKorean
                         return;
                     }
 
-                    WriteJson(stream, Dispatch(route));
+                    WriteJson(stream, Dispatch(route, path));
                 }
             }
             catch (Exception exception)
@@ -129,12 +129,25 @@ namespace SteamOskKorean
         private static bool IsKnownRoute(string route)
         {
             return route == "/state"
+                || route == "/key"
                 || route == "/hangul"
                 || route == "/flip";
         }
 
-        private bool Dispatch(string route)
+        private bool Dispatch(string route, string path)
         {
+            if (route == "/key")
+            {
+                // Vanilla input mode only: Engine ignores letters in SIX mode.
+                char letter = GetQueryChar(path, "c");
+                if (letter != '\0')
+                {
+                    _engine.SendLetter(letter);
+                }
+
+                return _engine.IsKorean;
+            }
+
             if (route == "/hangul")
             {
                 return _engine.Toggle(true);
@@ -232,6 +245,12 @@ namespace SteamOskKorean
             }
 
             return null;
+        }
+
+        private static char GetQueryChar(string path, string name)
+        {
+            string value = GetQueryValue(path, name);
+            return !string.IsNullOrEmpty(value) ? value[0] : '\0';
         }
 
         private static int IndexOf(List<byte> buffer, byte[] pattern)

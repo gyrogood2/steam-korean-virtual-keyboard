@@ -39,11 +39,8 @@ namespace SteamOskKorean
                 SetupResult setup = DebugSetup.EnsureReady(args);
                 OskTitles.Load(string.IsNullOrEmpty(setup.SteamPath) ? DebugSetup.FindSteamPath(null) : setup.SteamPath);
                 Log.Info("six system keyboard: " + Diagnostics.DescribeSixSummary());
-                if (Diagnostics.ReadSixKeyboardState() != SixKeyboardState.EnabledForDesktop)
-                {
-                    Log.Warn("SIX System Keyboard (Desktop keyboard) is not active; "
-                             + "text from the on-screen keyboard may not compose with the Korean IME");
-                }
+                InputMode inputSetting = Settings.LoadInputMode();
+                Log.Info("input mode setting: " + Settings.ToText(inputSetting));
 
                 string payload = LoadPayload();
                 string token = CreateToken();
@@ -59,7 +56,7 @@ namespace SteamOskKorean
                 var cdp = new CdpClient();
                 var input = new InputService();
                 var injector = new VirtualKeyboardInjector(cdp, payload, token);
-                var engine = new Engine(input, injector);
+                var engine = new Engine(input, injector, inputSetting);
 
                 using (var server = new ControlServer(engine, token))
                 {
