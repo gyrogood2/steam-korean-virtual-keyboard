@@ -1,59 +1,70 @@
-(function(){
-  var VERSION = 85;
-  var TOKEN = '__SIX_TOKEN__';
-  var out = [];
+(function () {
+  var VERSION = 2;
+  var TOKEN = '__OSK_KO_TOKEN__';
+  var API = 'http://127.0.0.1:8793';
 
-  // ---- labels: only on the virtual keyboard page (input is never touched)
-  if (document.querySelector('[data-key="VKMove"],[data-key="VKPaste"],[data-key="SwitchKeys_Steam"]')) {
-    // A previous run may have left its UI behind. Its token is baked into the
-    // fetch URLs and dies with the old process, so reinstall when it differs.
-    if (window.__sixUi && window.__sixUi.version === VERSION && window.__sixUi.token === TOKEN) {
-      out.push('ui:already');
-    } else {
-      if (window.__sixUiCleanup) { try { window.__sixUiCleanup(); } catch (e) {} }
-      installUi();
-      out.push('ui:installed');
-    }
+  // Only ever act on the real Steam on-screen keyboard page.
+  if (!document.querySelector('[data-key="VKMove"],[data-key="VKPaste"],[data-key="SwitchKeys_Steam"]')) {
+    return 'skip';
   }
 
-  return out.join(',') || 'skip';
+  if (window.__oskKo && window.__oskKo.version === VERSION && window.__oskKo.token === TOKEN) {
+    return 'already';
+  }
 
-  // ============================================================== UI
-  function installUi() {
-    var LATIN = { q:'ㅂ',w:'ㅈ',e:'ㄷ',r:'ㄱ',t:'ㅅ',y:'ㅛ',u:'ㅕ',i:'ㅑ',o:'ㅐ',p:'ㅔ',a:'ㅁ',s:'ㄴ',d:'ㅇ',f:'ㄹ',g:'ㅎ',h:'ㅗ',j:'ㅓ',k:'ㅏ',l:'ㅣ',z:'ㅋ',x:'ㅌ',c:'ㅊ',v:'ㅍ',b:'ㅠ',n:'ㅜ',m:'ㅡ' };
-    var SHIFT = { Q:'ㅃ',W:'ㅉ',E:'ㄸ',R:'ㄲ',T:'ㅆ',O:'ㅒ',P:'ㅖ' };
-    var BASE = ';position:absolute;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;font-family:"Malgun Gothic",sans-serif;font-weight:700;font-size:18px;pointer-events:none;color:var(--six-label-color,#18E215);text-shadow:var(--six-label-shadow,none)';
+  if (window.__oskKoCleanup) {
+    try { window.__oskKoCleanup(); } catch (e) {}
+  }
 
-    var css = 'body.six-ko [data-key]{position:relative}';
+  install();
+  return 'installed';
+
+  function install() {
+    var LATIN = {
+      q: 'ㅂ', w: 'ㅈ', e: 'ㄷ', r: 'ㄱ', t: 'ㅅ', y: 'ㅛ', u: 'ㅕ', i: 'ㅑ', o: 'ㅐ', p: 'ㅔ',
+      a: 'ㅁ', s: 'ㄴ', d: 'ㅇ', f: 'ㄹ', g: 'ㅎ', h: 'ㅗ', j: 'ㅓ', k: 'ㅏ', l: 'ㅣ',
+      z: 'ㅋ', x: 'ㅌ', c: 'ㅊ', v: 'ㅍ', b: 'ㅠ', n: 'ㅜ', m: 'ㅡ'
+    };
+    var SHIFT = { Q: 'ㅃ', W: 'ㅉ', E: 'ㄸ', R: 'ㄲ', T: 'ㅆ', O: 'ㅒ', P: 'ㅖ' };
+    var BASE = ';position:absolute;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;' +
+               'font-family:"Malgun Gothic",sans-serif;font-weight:700;font-size:18px;pointer-events:none;' +
+               'color:var(--oskko-label-color,#18E215);text-shadow:var(--oskko-label-shadow,none)';
+
+    var css = 'body.oskko-ko [data-key]{position:relative}';
     for (var lk in LATIN) {
-      css += 'body.six-ko [data-key="' + lk + '"] span{visibility:hidden!important}';
-      css += 'body.six-ko [data-key="' + lk + '"]::after{content:"' + LATIN[lk] + '"' + BASE + '}';
+      css += 'body.oskko-ko [data-key="' + lk + '"] span{visibility:hidden!important}';
+      css += 'body.oskko-ko [data-key="' + lk + '"]::after{content:"' + LATIN[lk] + '"' + BASE + '}';
     }
     for (var sk in SHIFT) {
       var skl = sk.toLowerCase();
-      css += 'body.six-ko.six-shift [data-key="' + skl + '"]::after,body.six-ko.six-caps [data-key="' + skl + '"]::after{content:"' + SHIFT[sk] + '"}';
+      css += 'body.oskko-ko.oskko-shift [data-key="' + skl + '"]::after,' +
+             'body.oskko-ko.oskko-caps [data-key="' + skl + '"]::after{content:"' + SHIFT[sk] + '"}';
     }
-    css += 'body.six-ui [data-key=" "]{position:relative}';
-    css += '.six-ind{position:absolute;right:8px;top:calc(50% + 5px);transform:translateY(-50%);z-index:999;display:flex;align-items:center;gap:6px;pointer-events:none;font-family:"Malgun Gothic",sans-serif;color:var(--six-ind-fg,#0b1a0b)}';
-    css += '.six-badge{display:inline-block;width:18px;height:18px;line-height:18px;text-align:center;border-radius:50%;background:var(--six-ind-fg,#0b1a0b);color:var(--six-ind-bg,#ffffff);font-family:"Segoe UI",Arial,sans-serif;font-size:8px;font-weight:700;letter-spacing:0}';
-    css += '.six-hint{font-size:9px;font-weight:600;opacity:.9;text-shadow:var(--six-label-shadow,none)}';
-    css += '.six-state{font-size:13px;font-weight:700;min-width:14px;text-align:center;text-shadow:var(--six-label-shadow,none)}';
+    css += 'body.oskko-ui [data-key=" "]{position:relative}';
+    css += '.oskko-ind{position:absolute;right:8px;top:calc(50% + 5px);transform:translateY(-50%);z-index:999;' +
+           'display:flex;align-items:center;gap:6px;pointer-events:none;font-family:"Malgun Gothic",sans-serif;' +
+           'color:var(--oskko-ind-fg,#0b1a0b)}';
+    css += '.oskko-badge{display:inline-block;width:18px;height:18px;line-height:18px;text-align:center;' +
+           'border-radius:50%;background:var(--oskko-ind-fg,#0b1a0b);color:var(--oskko-ind-bg,#ffffff);' +
+           'font-family:"Segoe UI",Arial,sans-serif;font-size:8px;font-weight:700;letter-spacing:0}';
+    css += '.oskko-hint{font-size:9px;font-weight:600;opacity:.9;text-shadow:var(--oskko-label-shadow,none)}';
+    css += '.oskko-state{font-size:13px;font-weight:700;min-width:14px;text-align:center;text-shadow:var(--oskko-label-shadow,none)}';
 
     var style = document.createElement('style');
-    style.id = '__six_kb_style';
+    style.id = 'oskko-style';
     style.textContent = css;
     try { document.head.appendChild(style); } catch (e) {}
 
     var comp = null;
 
     function hookLongPress(c) {
-      if (!c || c.__sixLongPressHooked) return;
+      if (!c || c.__oskkoLongPressHooked) return;
       try {
         var orig = c.LongPressTimerExpired;
-        // Extended-key popup (ż, é, ...) is disabled everywhere.
+        // Extended-key popup (long press) would cover the Hangul labels.
         c.LongPressTimerExpired = function () {};
-        c.__sixLongPressHooked = true;
-        c.__sixLongPressOrig = orig;
+        c.__oskkoLongPressHooked = true;
+        c.__oskkoLongPressOrig = orig;
       } catch (e) {}
     }
 
@@ -79,25 +90,30 @@
         var fg = s ? getComputedStyle(s).color : null;
         var ch = sp.firstElementChild;
         var bg = ch ? getComputedStyle(ch).backgroundColor : null;
-        if (fg && fg !== 'transparent' && fg !== 'rgba(0, 0, 0, 0)') document.body.style.setProperty('--six-ind-fg', fg);
-        if (bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)') document.body.style.setProperty('--six-ind-bg', bg);
+        if (fg && fg !== 'transparent' && fg !== 'rgba(0, 0, 0, 0)') {
+          document.body.style.setProperty('--oskko-ind-fg', fg);
+        }
+        if (bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)') {
+          document.body.style.setProperty('--oskko-ind-bg', bg);
+        }
       } catch (e) {}
     }
 
     function ensureIndicator() {
       var sp = document.querySelector('[data-key=" "]');
       if (!sp) return;
-      var ind = sp.querySelector('.six-ind');
+      var ind = sp.querySelector('.oskko-ind');
       if (!ind) {
         ind = document.createElement('div');
-        ind.className = 'six-ind';
-        ind.innerHTML = '<span class="six-badge">L1</span><span class="six-hint">표시 전환</span>' +
-                        '<span class="six-badge">R1</span><span class="six-hint">한/영</span>' +
-                        '<span class="six-state"></span>';
+        ind.className = 'oskko-ind';
+        ind.innerHTML =
+          '<span class="oskko-badge">L1</span><span class="oskko-hint">표시 전환</span>' +
+          '<span class="oskko-badge">R1</span><span class="oskko-hint">한/영</span>' +
+          '<span class="oskko-state"></span>';
         sp.appendChild(ind);
       }
-      var st = ind.querySelector('.six-state');
-      if (st) st.textContent = document.body.classList.contains('six-ko') ? '한' : '영';
+      var st = ind.querySelector('.oskko-state');
+      if (st) st.textContent = document.body.classList.contains('oskko-ko') ? '한' : '영';
     }
 
     function relabel() {
@@ -132,17 +148,17 @@
             if (fill && fill !== 'transparent' && fill !== 'rgba(0, 0, 0, 0)') col = fill;
           }
           if (col && col !== 'transparent' && col !== 'rgba(0, 0, 0, 0)') {
-            el.style.setProperty('--six-label-color', col);
+            el.style.setProperty('--oskko-label-color', col);
           }
           var shadow = cs.textShadow;
           if (shadow && shadow !== 'none') {
-            el.style.setProperty('--six-label-shadow', shadow);
+            el.style.setProperty('--oskko-label-shadow', shadow);
           }
         }
       } catch (e) {}
 
-      try { document.body.classList.toggle('six-shift', sh); } catch (e) {}
-      try { document.body.classList.toggle('six-caps', caps); } catch (e) {}
+      try { document.body.classList.toggle('oskko-shift', sh); } catch (e) {}
+      try { document.body.classList.toggle('oskko-caps', caps); } catch (e) {}
       try { spaceColors(); } catch (e) {}
       try { ensureIndicator(); } catch (e) {}
     }
@@ -150,16 +166,16 @@
     var flipAt = 0;
 
     function setKoreanState(korean) {
-      try { document.body.classList.toggle('six-ko', !!korean); } catch (e) {}
+      try { document.body.classList.toggle('oskko-ko', !!korean); } catch (e) {}
     }
 
     function toggleHangul() {
       flipAt = Date.now();
       var next = true;
-      try { next = !document.body.classList.contains('six-ko'); } catch (e) {}
+      try { next = !document.body.classList.contains('oskko-ko'); } catch (e) {}
       setKoreanState(next);
       try {
-        fetch('http://127.0.0.1:8793/hangul?t=__SIX_TOKEN__', { cache: 'no-store' })
+        fetch(API + '/hangul?t=' + TOKEN, { cache: 'no-store' })
           .then(function (r) { return r.json(); })
           .then(function (s) {
             if (s && typeof s.korean === 'boolean') {
@@ -174,7 +190,7 @@
     function syncState() {
       if (Date.now() - flipAt < 900) return;
       try {
-        fetch('http://127.0.0.1:8793/state?t=__SIX_TOKEN__', { cache: 'no-store' })
+        fetch(API + '/state?t=' + TOKEN, { cache: 'no-store' })
           .then(function (r) { return r.json(); })
           .then(function (s) {
             if (s && typeof s.korean === 'boolean') {
@@ -196,12 +212,12 @@
           e.preventDefault();
           if (down) {
             flipAt = Date.now();
-            try { document.body.classList.toggle('six-ko'); } catch (x) {}
-            fetch('http://127.0.0.1:8793/flip?t=__SIX_TOKEN__', { cache: 'no-store' }).catch(function () {});
+            try { document.body.classList.toggle('oskko-ko'); } catch (x) {}
+            fetch(API + '/flip?t=' + TOKEN, { cache: 'no-store' }).catch(function () {});
           }
           return;
         }
-        // R1: switch the real 한/영 state.
+        // R1: switch the real Windows 한/영 state.
         if (b === 6) {
           e.stopPropagation();
           e.preventDefault();
@@ -212,6 +228,7 @@
         }
       } catch (x) {}
     }
+
     var vgpDown = function (e) { onVgp(e, true); };
     var vgpUp = function (e) { onVgp(e, false); };
     document.addEventListener('vgp_onbuttondown', vgpDown, true);
@@ -223,36 +240,35 @@
       pending = true;
       setTimeout(function () { pending = false; relabel(); }, 60);
     });
-    mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+    try { mo.observe(document.body, { childList: true, subtree: true, characterData: true }); } catch (e) {}
 
     var timer = setInterval(relabel, 120);
     var poll = setInterval(syncState, 250);
 
-    try { document.body.classList.add('six-ui'); } catch (e) {}
+    try { document.body.classList.add('oskko-ui'); } catch (e) {}
     syncState();
     relabel();
 
-    window.__sixUi = { version: VERSION, token: TOKEN };
-    window.__sixUiCleanup = function () {
+    window.__oskKo = { version: VERSION, token: TOKEN };
+    window.__oskKoCleanup = function () {
       try { mo.disconnect(); } catch (e) {}
       clearInterval(timer);
       clearInterval(poll);
       try {
-        if (comp && comp.__sixLongPressHooked) {
-          comp.LongPressTimerExpired = comp.__sixLongPressOrig;
-          comp.__sixLongPressHooked = false;
+        if (comp && comp.__oskkoLongPressHooked) {
+          comp.LongPressTimerExpired = comp.__oskkoLongPressOrig;
+          comp.__oskkoLongPressHooked = false;
         }
       } catch (e) {}
       try {
         document.removeEventListener('vgp_onbuttondown', vgpDown, true);
         document.removeEventListener('vgp_onbuttonup', vgpUp, true);
       } catch (e) {}
-      try { document.body.classList.remove('six-ui', 'six-ko', 'six-shift', 'six-caps'); } catch (e) {}
-      try { var ind = document.querySelector('.six-ind'); if (ind) ind.remove(); } catch (e) {}
-      try { var st = document.getElementById('__six_kb_style'); if (st) st.remove(); } catch (e) {}
-      window.__sixUi = null;
-      window.__sixUiCleanup = null;
+      try { document.body.classList.remove('oskko-ui', 'oskko-ko', 'oskko-shift', 'oskko-caps'); } catch (e) {}
+      try { var ind = document.querySelector('.oskko-ind'); if (ind) ind.remove(); } catch (e) {}
+      try { var st = document.getElementById('oskko-style'); if (st) st.remove(); } catch (e) {}
+      window.__oskKo = null;
+      window.__oskKoCleanup = null;
     };
   }
-
 })()

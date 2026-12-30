@@ -8,8 +8,9 @@ using System.Threading;
 namespace SteamOskKorean
 {
     /// <summary>
-    /// Local HTTP control endpoint used by the injected OSK page.
-    /// Routes: /state, /hangul, /flip, /key.
+    /// Local HTTP control endpoint used by the injected keyboard page.
+    /// Routes: /state, /hangul, /flip. No key events are ever sent from here;
+    /// text output stays on Steam's own (SIX-redirected) keyboard path.
     /// </summary>
     internal sealed class ControlServer : IDisposable
     {
@@ -32,6 +33,7 @@ namespace SteamOskKorean
             _running = true;
             var thread = new Thread(AcceptLoop);
             thread.IsBackground = true;
+            thread.Name = "control-server";
             thread.Start();
 
             Log.Info("control server on " + Config.ControlPort);
@@ -108,7 +110,7 @@ namespace SteamOskKorean
                         return;
                     }
 
-                    WriteJson(stream, Dispatch(route, path));
+                    WriteJson(stream, Dispatch(route));
                 }
             }
             catch (Exception exception)
@@ -127,24 +129,12 @@ namespace SteamOskKorean
         private static bool IsKnownRoute(string route)
         {
             return route == "/state"
-                || route == "/key"
                 || route == "/hangul"
                 || route == "/flip";
         }
 
-        private bool Dispatch(string route, string path)
+        private bool Dispatch(string route)
         {
-            if (route == "/key")
-            {
-                char letter = GetQueryChar(path, "c");
-                if (letter != '\0')
-                {
-                    _engine.SendLetter(letter);
-                }
-
-                return _engine.IsKorean;
-            }
-
             if (route == "/hangul")
             {
                 return _engine.Toggle(true);
@@ -210,17 +200,17 @@ namespace SteamOskKorean
             stream.Write(body, 0, body.Length);
         }
 
-        private bool IsAuthorized(string path)
-        {
-            string value = GetQueryValue(path, "t");
-            return value != null && string.Equals(value, _token, StringComparison.Ordinal);
-        }
-
         private static void WriteStatus(NetworkStream stream, string status)
         {
             byte[] header = Encoding.ASCII.GetBytes(
                 "HTTP/1.1 " + status + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
             stream.Write(header, 0, header.Length);
+        }
+
+        private bool IsAuthorized(string path)
+        {
+            string value = GetQueryValue(path, "t");
+            return value != null && string.Equals(value, _token, StringComparison.Ordinal);
         }
 
         private static string GetQueryValue(string path, string name)
@@ -242,28 +232,6 @@ namespace SteamOskKorean
             }
 
             return null;
-        }
-
-        private static char GetQueryChar(string path, string name)
-        {
-            int queryStart = path.IndexOf('?');
-            if (queryStart < 0)
-            {
-                return '\0';
-            }
-
-            string query = path.Substring(queryStart + 1);
-            foreach (string pair in query.Split('&'))
-            {
-                string[] parts = pair.Split('=');
-                if (parts.Length == 2 && parts[0] == name)
-                {
-                    string value = Uri.UnescapeDataString(parts[1]);
-                    return value.Length > 0 ? value[0] : '\0';
-                }
-            }
-
-            return '\0';
         }
 
         private static int IndexOf(List<byte> buffer, byte[] pattern)

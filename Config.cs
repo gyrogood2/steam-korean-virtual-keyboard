@@ -7,7 +7,7 @@ namespace SteamOskKorean
     /// <summary>Central configuration values for the application.</summary>
     internal static class Config
     {
-        public const string Version = "1.0.7";
+        public const string Version = "2.0.0";
 
         public const int ControlPort = 8793;
         public const int CdpPort = 8080;
@@ -15,7 +15,8 @@ namespace SteamOskKorean
         /// <summary>Upper bound for an HTTP request header; anything larger is refused.</summary>
         public const int MaxRequestHeaderBytes = 8192;
 
-        public const int InjectIntervalMs = 1000;
+        /// <summary>How often the CEF target list is checked for the virtual keyboard window.</summary>
+        public const int InjectIntervalMs = 800;
         public const int KeyPollIntervalMs = 15;
         public const int KeySuppressMs = 150;
 
@@ -24,15 +25,15 @@ namespace SteamOskKorean
         public const int CdpSendTimeoutMs = 4000;
         public const int CdpReceiveTimeoutMs = 5000;
 
-        /// <summary>First characters of the Steam virtual keyboard window title ("가상").</summary>
-        public const string VirtualKeyboardTitleMarker = "\uAC00\uC0C1";
-
         public const string PayloadFileName = "payload.js";
         public const string LogFileName = "SteamKoreanKeyboard.log";
         public const string DataFolderName = "SteamKoreanKeyboard";
 
         /// <summary>Replaced with a per-run random token before injection.</summary>
-        public const string TokenPlaceholder = "__SIX_TOKEN__";
+        public const string TokenPlaceholder = "__OSK_KO_TOKEN__";
+
+        /// <summary>SIX local API used only for the diagnostic status line.</summary>
+        public const string SixConfigUrl = "http://127.0.0.1:5118/api/v1/config";
 
         public static readonly string BaseDirectory = AppDomain.CurrentDomain.BaseDirectory;
 
@@ -64,7 +65,7 @@ namespace SteamOskKorean
             }
         }
 
-        /// <summary>Old location, only used to open a log written by 1.0.6 or older.</summary>
+        /// <summary>Old location, only used to open a log written by 1.0.x or older.</summary>
         public static string LegacyLogPath
         {
             get { return Path.Combine(BaseDirectory, LogFileName); }
@@ -125,8 +126,8 @@ namespace SteamOskKorean
         }
 
         /// <summary>
-        /// Steam's CEF debug port is usually IPv6-only, but some setups expose
-        /// it on IPv4. Try IPv4 first, then fall back to IPv6.
+        /// Steam's CEF debug port is usually IPv6-only, but some setups (and SIX)
+        /// expose it on IPv4. Try IPv4 first, then fall back to IPv6.
         /// </summary>
         public static string[] CdpTargetListUrls
         {

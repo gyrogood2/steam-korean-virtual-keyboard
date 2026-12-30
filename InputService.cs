@@ -7,6 +7,8 @@ namespace SteamOskKorean
 {
     /// <summary>
     /// Sends the Windows Hangul/English toggle key and tracks physical presses.
+    /// This is the only key event this application ever injects: printable
+    /// text from the on-screen keyboard stays on Steam's own output path.
     /// </summary>
     internal sealed class InputService
     {
@@ -29,12 +31,12 @@ namespace SteamOskKorean
 
             var title = new StringBuilder(256);
             NativeMethods.GetWindowText(window, title, title.Capacity);
-            return title.ToString().IndexOf(Config.VirtualKeyboardTitleMarker, StringComparison.Ordinal) >= 0;
+            return OskTitles.IsOskTitle(title.ToString());
         }
 
         /// <summary>
         /// Best-effort read of a window's IME conversion mode.
-        /// Falls back to the last known value when the app does not expose it.
+        /// Falls back to Korean when the application does not expose it.
         /// </summary>
         public bool ReadImeState(IntPtr window)
         {
@@ -84,64 +86,6 @@ namespace SteamOskKorean
                 Marshal.SizeOf(typeof(NativeMethods.Input)));
         }
 
-        /// <summary>
-        /// Sends an ASCII letter as a real key event (Shift when uppercase).
-        /// This is what lets the Windows IME compose double consonants.
-        /// </summary>
-        public void SendLetter(char letter)
-        {
-            if (letter < 'A' || letter > 'z')
-            {
-                return;
-            }
-
-            char upper = char.ToUpperInvariant(letter);
-            if (upper < 'A' || upper > 'Z')
-            {
-                return;
-            }
-
-            bool shift = char.IsUpper(letter);
-            ushort virtualKey = (ushort)(0x41 + (upper - 'A'));
-
-            var inputs = new System.Collections.Generic.List<NativeMethods.Input>();
-            if (shift)
-            {
-                inputs.Add(CreateKey(VkShift, false));
-            }
-
-            inputs.Add(CreateKey(virtualKey, false));
-            inputs.Add(CreateKey(virtualKey, true));
-
-            if (shift)
-            {
-                inputs.Add(CreateKey(VkShift, true));
-            }
-
-            uint sent = NativeMethods.SendInput(
-                (uint)inputs.Count,
-                inputs.ToArray(),
-                Marshal.SizeOf(typeof(NativeMethods.Input)));
-
-            if (sent == 0)
-            {
-                Log.Warn("SendInput(letter) failed err=" + Marshal.GetLastWin32Error());
-            }
-        }
-
-        private const ushort VkShift = 0x10;
-
-        private static NativeMethods.Input CreateKey(ushort virtualKey, bool keyUp)
-        {
-            var input = new NativeMethods.Input
-            {
-                type = NativeMethods.InputKeyboard
-            };
-            input.data.keyboard.virtualKey = virtualKey;
-            input.data.keyboard.flags = keyUp ? NativeMethods.KeyEventKeyUp : 0;
-            return input;
-        }
-
         /// <summary>Starts polling the physical 한/영 key (Full mode only).</summary>
         public void StartTracking(Action<IntPtr> onHangulPressed)
         {
@@ -151,6 +95,7 @@ namespace SteamOskKorean
             _tracking = true;
             _trackingThread = new Thread(TrackingLoop);
             _trackingThread.IsBackground = true;
+            _trackingThread.Name = "hangul-key-tracking";
             _trackingThread.Start();
         }
 

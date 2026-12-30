@@ -1,5 +1,27 @@
 # 변경 이력
 
+## 2.0.0 — 2026-12-31
+
+**충돌 없는 재작성 — SIX(Steam Input eXtended) System Keyboard 환경용**
+
+### 바뀐 점
+- **글자 출력 가로채기 완전 제거**: `ControllerKeyboardSendText` 후킹, `/key` 라우트,
+  헬퍼의 글자 `SendInput` 삭제. 이제 OSK 글자는 Steam 원래 경로 → SIX System Keyboard →
+  VIIPER 가상 USB 키보드의 실제 HID 스캔코드로 나가고 한글 IME가 조합됩니다(실측: `안녕`, `까`).
+- **SharedJSContext 미접촉**: 키 훅을 설치하지 않으므로 SIX UI 모드와 겹치지 않습니다.
+- **진짜 OSK 타깃만 주입**:
+  - Steam `steamui` 번들의 `SP_WindowTitle_Keyboard` 번역 문자열을 읽어 OSK 창 제목(전 언어)을 인식
+  - `SIX Desktop Overlay`, `virtualmenus_uid*`, `*_uid*`, `SharedJSContext` 등은 명시적 제외
+  - OSK 페이지 DOM(`VKMove/VKPaste/SwitchKeys_Steam`) 확인 후에만 주입
+  - 모든 CEF 탭을 스캔/프로브하지 않고 OSK 후보만 0.8초마다 확인
+- **진단 강화**: 트레이 "연결 상태 확인"에 SIX System Keyboard 상태 표시(127.0.0.1:5118).
+  Desktop 키보드 리다이렉트가 꺼져 있으면 시작 로그에 경고.
+- **`--selftest`** 추가: 타깃 판별/페이로드 불변식 자체 점검.
+- 페이로드 이름 정리(`__oskKo` / `__oskKoCleanup`, `oskko-*` 클래스·스타일), 토큰 플레이스홀더 `__OSK_KO_TOKEN__`.
+
+### 요구 사항
+- SIX System Keyboard & Mouse 활성 + Desktop 조건(keyboard) 켜짐 (없으면 글자 조합이 안 될 수 있음)
+
 ## 1.0.7 — 2026-11-11
 
 ### 수정

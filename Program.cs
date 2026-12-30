@@ -17,6 +17,12 @@ namespace SteamOskKorean
                 return;
             }
 
+            if (HasFlag(args, "--selftest"))
+            {
+                Selftest.Run(args);
+                return;
+            }
+
             bool createdNew;
             using (var mutex = new Mutex(true, "SteamKoreanKeyboard_SingleInstance", out createdNew))
             {
@@ -31,6 +37,14 @@ namespace SteamOskKorean
                 // must never stop the tray app: start.cmd can launch Steam with
                 // the debug option, which needs no write access at all.
                 SetupResult setup = DebugSetup.EnsureReady(args);
+                OskTitles.Load(string.IsNullOrEmpty(setup.SteamPath) ? DebugSetup.FindSteamPath(null) : setup.SteamPath);
+                Log.Info("six system keyboard: " + Diagnostics.DescribeSixSummary());
+                if (Diagnostics.ReadSixKeyboardState() != SixKeyboardState.EnabledForDesktop)
+                {
+                    Log.Warn("SIX System Keyboard (Desktop keyboard) is not active; "
+                             + "text from the on-screen keyboard may not compose with the Korean IME");
+                }
+
                 string payload = LoadPayload();
                 string token = CreateToken();
                 if (payload.IndexOf(Config.TokenPlaceholder, StringComparison.Ordinal) >= 0)
@@ -96,23 +110,18 @@ namespace SteamOskKorean
         {
             foreach (string arg in args)
             {
-                if (string.Equals(arg, "--full", StringComparison.OrdinalIgnoreCase))
-                {
-                    return AppMode.Full;
-                }
-
                 if (string.Equals(arg, "--pure", StringComparison.OrdinalIgnoreCase))
                 {
                     return AppMode.Pure;
                 }
             }
 
-            // Start in the useful mode even when the exe is launched directly.
-            // The tray menu can still switch to 수동 or Off.
+            // --full (or no flag): the useful default. The tray menu can still
+            // switch to 수동 or Off.
             return AppMode.Full;
         }
 
-        private static string LoadPayload()
+        internal static string LoadPayload()
         {
             try
             {

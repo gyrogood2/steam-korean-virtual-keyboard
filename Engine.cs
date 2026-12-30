@@ -136,11 +136,6 @@ namespace SteamOskKorean
             return korean;
         }
 
-        public void SendLetter(char letter)
-        {
-            _input.SendLetter(letter);
-        }
-
         private void InjectLoop()
         {
             while (_running)
